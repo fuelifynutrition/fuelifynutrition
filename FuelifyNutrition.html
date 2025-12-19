@@ -1,0 +1,811 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fuelify Nutrition</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        green: {
+                            50: '#f0fdf4',
+                            100: '#dcfce7',
+                            200: '#bbf7d0',
+                            300: '#86efac',
+                            400: '#4ade80',
+                            500: '#22c55e',
+                            600: '#16a34a',
+                            700: '#15803d',
+                            800: '#166534',
+                            900: '#14532d',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <!-- React and ReactDOM -->
+    <script type="importmap">
+    {
+        "imports": {
+            "react": "https://esm.sh/react@18.2.0",
+            "react-dom/client": "https://esm.sh/react-dom@18.2.0/client",
+            "firebase/app": "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js",
+            "firebase/auth": "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js",
+            "firebase/firestore": "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js",
+            "lucide-react": "https://esm.sh/lucide-react@0.344.0"
+        }
+    }
+    </script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+</head>
+<body class="bg-white dark:bg-gray-900 transition-colors duration-500">
+    <div id="root"></div>
+
+    <script type="text/babel" data-type="module">
+        import React, { useState, useEffect } from 'react';
+        import { createRoot } from 'react-dom/client';
+        import { initializeApp } from 'firebase/app';
+        import { getAuth, signInAnonymously, onAuthStateChanged, signInWithCustomToken } from 'firebase/auth';
+        import { getFirestore, collection, addDoc, onSnapshot, query, orderBy, serverTimestamp } from 'firebase/firestore';
+        import { 
+            Leaf, Heart, Activity, Star, PlusCircle, Phone, Mail, Menu, X, 
+            MessageCircle, User, CheckCircle, ChevronRight, Send, ArrowRight, Moon, Sun 
+        } from 'lucide-react';
+
+        // --- Firebase Configuration & Initialization ---
+        let firebaseConfig;
+        let appId = 'fuelify-public-app';
+
+        // Logic to switch between Chat Environment (Automatic) and Downloaded File (Manual)
+        if (typeof __firebase_config !== 'undefined') {
+            // We are in the Chat Preview Environment - Use automatic credentials
+            firebaseConfig = JSON.parse(__firebase_config);
+            if (typeof __app_id !== 'undefined') {
+                appId = __app_id;
+            }
+        } else {
+            // We are running locally (Downloaded file) - Use placeholder/manual credentials
+            // IMPORTANT: If you download this file, replace the values below with your own from Firebase Console
+            firebaseConfig = {
+                apiKey: "YOUR_API_KEY_HERE",
+                authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
+                projectId: "YOUR_PROJECT_ID",
+                storageBucket: "YOUR_PROJECT_ID.appspot.com",
+                messagingSenderId: "YOUR_MESSAGING_SENDER_ID",
+                appId: "YOUR_APP_ID"
+            };
+        }
+
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+
+        // --- Components ---
+
+        // 1. Navigation Bar
+        const Navbar = ({ setCurrentPage, currentPage, isDarkMode, toggleTheme }) => {
+            const [isOpen, setIsOpen] = useState(false);
+            const [scrolled, setScrolled] = useState(false);
+
+            useEffect(() => {
+                const handleScroll = () => setScrolled(window.scrollY > 20);
+                window.addEventListener('scroll', handleScroll);
+                return () => window.removeEventListener('scroll', handleScroll);
+            }, []);
+
+            const navLinks = [
+                { name: 'Home', id: 'home' },
+                { name: 'Services', id: 'services' },
+                { name: 'Enroll Now', id: 'enroll' },
+                { name: 'Community', id: 'qna' },
+                { name: 'Contact', id: 'contact' },
+            ];
+
+            return (
+                <nav className={`fixed w-full z-50 transition-all duration-300 ${
+                scrolled 
+                    ? 'bg-white/90 dark:bg-gray-900/90 backdrop-blur-md shadow-sm py-2' 
+                    : 'bg-transparent py-4'
+                }`}>
+                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                    <div className="flex justify-between items-center">
+                    <div className="flex items-center cursor-pointer group" onClick={() => setCurrentPage('home')}>
+                        <div className="flex-shrink-0 flex items-center gap-3">
+                        <img 
+                            src="_Fuelify Nutrition logo.jpg" 
+                            alt="Fuelify Logo" 
+                            className="h-12 w-12 object-contain rounded-full border-2 border-green-500 shadow-md group-hover:scale-105 transition-transform bg-white"
+                            onError={(e) => {
+                            e.target.onerror = null;
+                            e.target.style.display = 'none';
+                            e.target.nextSibling.style.display = 'flex';
+                            }}
+                        />
+                        <div className="hidden h-12 w-12 rounded-full bg-gradient-to-br from-green-400 to-green-600 flex items-center justify-center text-white shadow-lg">
+                            <Leaf size={24} />
+                        </div>
+                        <span className={`font-bold text-2xl tracking-tight transition-colors ${scrolled ? 'text-gray-900 dark:text-white' : 'text-gray-900 dark:text-white'}`}>
+                            Fuelify<span className="text-green-600">Nutrition</span>
+                        </span>
+                        </div>
+                    </div>
+                    
+                    {/* Desktop Menu */}
+                    <div className="hidden md:flex items-center space-x-2">
+                        {navLinks.map((link) => (
+                        <button
+                            key={link.id}
+                            onClick={() => setCurrentPage(link.id)}
+                            className={`px-4 py-2 rounded-full text-sm font-semibold transition-all duration-200 ${
+                            currentPage === link.id
+                                ? 'text-white bg-green-600 shadow-lg shadow-green-200 dark:shadow-none'
+                                : 'text-gray-600 dark:text-gray-300 hover:text-green-600 dark:hover:text-green-400 hover:bg-green-50 dark:hover:bg-gray-800'
+                            }`}
+                        >
+                            {link.name}
+                        </button>
+                        ))}
+                        
+                        {/* Theme Toggle Button */}
+                        <button
+                        onClick={toggleTheme}
+                        className="ml-2 p-2 rounded-full text-gray-500 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-800 transition-colors"
+                        aria-label="Toggle Dark Mode"
+                        >
+                        {isDarkMode ? <Sun size={20} className="text-yellow-400" /> : <Moon size={20} className="text-gray-600" />}
+                        </button>
+                    </div>
+
+                    {/* Mobile Menu Button */}
+                    <div className="flex items-center md:hidden gap-4">
+                        <button
+                        onClick={toggleTheme}
+                        className="p-2 rounded-full text-gray-500 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-800 transition-colors"
+                        >
+                        {isDarkMode ? <Sun size={20} className="text-yellow-400" /> : <Moon size={20} className="text-gray-600" />}
+                        </button>
+                        <button
+                        onClick={() => setIsOpen(!isOpen)}
+                        className="inline-flex items-center justify-center p-2 rounded-md text-gray-600 dark:text-gray-300 hover:text-green-600 focus:outline-none"
+                        >
+                        {isOpen ? <X size={28} /> : <Menu size={28} />}
+                        </button>
+                    </div>
+                    </div>
+                </div>
+
+                {/* Mobile Menu */}
+                {isOpen && (
+                    <div className="md:hidden bg-white/95 dark:bg-gray-900/95 backdrop-blur-xl border-t border-gray-100 dark:border-gray-800 absolute w-full shadow-xl">
+                    <div className="px-4 pt-2 pb-6 space-y-2">
+                        {navLinks.map((link) => (
+                        <button
+                            key={link.id}
+                            onClick={() => {
+                            setCurrentPage(link.id);
+                            setIsOpen(false);
+                            }}
+                            className={`block w-full text-left px-4 py-3 rounded-xl text-base font-medium ${
+                            currentPage === link.id
+                                ? 'text-green-600 dark:text-green-400 bg-green-50 dark:bg-gray-800'
+                                : 'text-gray-600 dark:text-gray-300 hover:text-green-600 dark:hover:text-green-400 hover:bg-gray-50 dark:hover:bg-gray-800'
+                            }`}
+                        >
+                            {link.name}
+                        </button>
+                        ))}
+                    </div>
+                    </div>
+                )}
+                </nav>
+            );
+        };
+
+        // 2. Home Section
+        const Home = ({ setCurrentPage }) => (
+        <div className="relative min-h-screen flex items-center overflow-hidden bg-gradient-to-br from-green-50 via-white to-emerald-50 dark:from-gray-900 dark:via-gray-900 dark:to-gray-800 pt-20 transition-colors duration-500">
+            {/* Abstract Background Shapes */}
+            <div className="absolute top-0 right-0 -mr-20 -mt-20 w-[600px] h-[600px] rounded-full bg-green-200/20 dark:bg-green-500/10 blur-[100px]"></div>
+            <div className="absolute bottom-0 left-0 -ml-20 -mb-20 w-[500px] h-[500px] rounded-full bg-yellow-200/20 dark:bg-emerald-500/10 blur-[80px]"></div>
+            
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10 w-full grid lg:grid-cols-2 gap-12 items-center">
+            <div className="text-center lg:text-left space-y-8">
+                <div className="inline-flex items-center px-4 py-2 rounded-full bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-300 text-sm font-semibold tracking-wide uppercase mb-4">
+                <Star className="w-4 h-4 mr-2" />
+                Premium Nutrition Plans
+                </div>
+                <h1 className="text-5xl lg:text-7xl font-extrabold text-gray-900 dark:text-white leading-tight tracking-tight">
+                Fuel Your Body, <br/>
+                <span className="text-transparent bg-clip-text bg-gradient-to-r from-green-600 to-emerald-400">
+                    Transform Your Life
+                </span>
+                </h1>
+                <p className="text-xl text-gray-600 dark:text-gray-300 max-w-2xl mx-auto lg:mx-0 leading-relaxed">
+                Experience personalized nutrition designed for your unique biology and lifestyle. From medical therapeutics to elite fitness goals, we craft the perfect plan for you.
+                </p>
+                <div className="flex flex-col sm:flex-row gap-4 justify-center lg:justify-start">
+                <button
+                    onClick={() => setCurrentPage('services')}
+                    className="flex items-center justify-center px-8 py-4 text-lg font-bold rounded-full text-white bg-green-600 hover:bg-green-700 shadow-lg shadow-green-300 dark:shadow-none transition-all transform hover:-translate-y-1"
+                >
+                    Explore Plans
+                    <ArrowRight className="ml-2 w-5 h-5" />
+                </button>
+                <button
+                    onClick={() => setCurrentPage('enroll')}
+                    className="flex items-center justify-center px-8 py-4 text-lg font-bold rounded-full text-green-700 dark:text-green-400 bg-white dark:bg-gray-800 border-2 border-green-100 dark:border-gray-700 hover:border-green-300 hover:bg-green-50 dark:hover:bg-gray-700 shadow-sm transition-all"
+                >
+                    Start Now
+                </button>
+                </div>
+            </div>
+
+            <div className="relative flex justify-center lg:justify-end">
+                <div className="relative w-80 h-80 md:w-[500px] md:h-[500px]">
+                {/* Decorative rings */}
+                <div className="absolute inset-0 border-2 border-green-100 dark:border-gray-700 rounded-full animate-[spin_10s_linear_infinite]"></div>
+                <div className="absolute inset-4 border border-dashed border-green-200 dark:border-gray-600 rounded-full animate-[spin_15s_linear_infinite_reverse]"></div>
+                
+                <img 
+                    src="_Fuelify Nutrition logo.jpg" 
+                    alt="Fuelify Hero Logo" 
+                    className="absolute inset-0 w-full h-full object-contain drop-shadow-2xl rounded-full border-[8px] border-white dark:border-gray-800 bg-white"
+                    onError={(e) => {
+                        e.target.style.display = 'none';
+                    }}
+                    />
+                    {/* Fallback Image */}
+                    <div className="hidden absolute inset-0 w-full h-full bg-white dark:bg-gray-800 rounded-full flex items-center justify-center shadow-2xl border-[8px] border-green-50 dark:border-gray-700">
+                        <img 
+                        src="https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=800&q=80" 
+                        alt="Healthy Food Bowl" 
+                        className="w-full h-full object-cover rounded-full opacity-90"
+                        />
+                    </div>
+                </div>
+            </div>
+            </div>
+        </div>
+        );
+
+        // 3. Services Section
+        const Services = ({ onPlanSelect }) => {
+        const servicesData = [
+            {
+            title: "General Wellness",
+            subtitle: "Balance & Vitality",
+            icon: <Heart className="w-8 h-8 text-white" />,
+            color: "from-emerald-400 to-emerald-600",
+            image: "https://images.unsplash.com/photo-1512621776951-a57141f2eefd?ixlib=rb-1.2.1&auto=format&fit=crop&w=1000&q=80",
+            items: [
+                "Weight Loss Diet Plan",
+                "Weight Gain / Muscle Building",
+                "Healthy Maintenance (Balanced)",
+                "Teenage Nutrition Plan",
+                "Women’s Hormone Balance (PCOS, PMS)",
+                "Postpartum Nutrition Plan"
+            ]
+            },
+            {
+            title: "Medical & Therapeutic",
+            subtitle: "Clinical Nutrition",
+            icon: <Activity className="w-8 h-8 text-white" />,
+            color: "from-blue-400 to-blue-600",
+            image: "https://images.unsplash.com/photo-1576091160399-112ba8d25d1d?ixlib=rb-1.2.1&auto=format&fit=crop&w=1000&q=80",
+            items: [
+                "Diabetic Diet (Type 1 / Type 2)",
+                "Hypertension & Heart Health",
+                "Cholesterol & Fatty Liver",
+                "Thyroid Management",
+                "Kidney-Friendly (CKD)",
+                "Gastric Issues (GERD / IBS)",
+                "Arthritis / Anti-Inflammatory",
+                "Pre & Post Surgery Nutrition"
+            ]
+            },
+            {
+            title: "Lifestyle & Special",
+            subtitle: "Performance & Detox",
+            icon: <Leaf className="w-8 h-8 text-white" />,
+            color: "from-teal-400 to-teal-600",
+            image: "https://images.unsplash.com/photo-1544367563-12123d8965cd?ixlib=rb-1.2.1&auto=format&fit=crop&w=1000&q=80",
+            items: [
+                "Detox / Gut Healing Diet",
+                "Intermittent Fasting",
+                "Hormonal Balance",
+                "Immunity Boosting",
+                "Bridal Glow-Up Program",
+                "Workout Nutrition (Pre/Post)"
+            ]
+            },
+            {
+            title: "Custom & Premium",
+            subtitle: "Elite Personalization",
+            icon: <Star className="w-8 h-8 text-white" />,
+            color: "from-purple-400 to-purple-600",
+            image: "https://images.unsplash.com/photo-1551218808-94e220e084d2?ixlib=rb-1.2.1&auto=format&fit=crop&w=1000&q=80",
+            items: [
+                "Fully Customized Monthly Chart",
+                "Family Diet Plan (All-in-One)",
+                "Festival / Ramadan Guide",
+                "Student & Professional Quick Meals"
+            ]
+            },
+            {
+            title: "Extras",
+            subtitle: "Support & Resources",
+            icon: <PlusCircle className="w-8 h-8 text-white" />,
+            color: "from-orange-400 to-orange-600",
+            image: "https://images.unsplash.com/photo-1576091160550-2173dba999ef?ixlib=rb-1.2.1&auto=format&fit=crop&w=1000&q=80",
+            items: [
+                "WhatsApp Support & Weekly Follow-ups",
+                "Personalized Recipe Booklet",
+                "15-min Nutrition Consultation"
+            ]
+            }
+        ];
+
+        return (
+            <div className="py-24 bg-gray-50 dark:bg-gray-950 min-h-screen transition-colors duration-500">
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                <div className="text-center mb-20">
+                <h2 className="text-sm font-bold tracking-widest text-green-600 dark:text-green-400 uppercase mb-3">Our Expertise</h2>
+                <h3 className="text-4xl md:text-5xl font-black text-gray-900 dark:text-white mb-6">
+                    Tailored Nutrition <br className="hidden md:block" /> for Every Need
+                </h3>
+                <p className="max-w-2xl mx-auto text-xl text-gray-500 dark:text-gray-400">
+                    Select a category below to discover the perfect plan for your health journey.
+                </p>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-10">
+                {servicesData.map((service, index) => (
+                    <div 
+                    key={index} 
+                    className="group relative h-[450px] rounded-3xl overflow-hidden shadow-2xl cursor-pointer bg-gray-800"
+                    >
+                    {/* Background Image with Zoom Effect */}
+                    <div 
+                        className="absolute inset-0 bg-cover bg-center transition-transform duration-700 ease-out group-hover:scale-110 opacity-70 group-hover:opacity-100"
+                        style={{ backgroundImage: `url(${service.image})` }}
+                    />
+                    
+                    {/* Gradient Overlay */}
+                    <div className="absolute inset-0 bg-gradient-to-t from-black via-black/50 to-transparent opacity-90 transition-opacity duration-300 group-hover:opacity-90"></div>
+
+                    {/* Card Content (Initial State) */}
+                    <div className="absolute inset-0 p-8 flex flex-col justify-end transition-all duration-300 transform translate-y-0 group-hover:-translate-y-full group-hover:opacity-0">
+                        <div className={`w-16 h-16 rounded-2xl bg-gradient-to-br ${service.color} flex items-center justify-center mb-6 shadow-lg transform rotate-3`}>
+                        {service.icon}
+                        </div>
+                        <p className="text-green-300 font-medium tracking-wider text-sm uppercase mb-1">{service.subtitle}</p>
+                        <h3 className="text-3xl font-bold text-white mb-2">{service.title}</h3>
+                        <div className="w-12 h-1 bg-green-500 rounded-full mt-4"></div>
+                    </div>
+
+                    {/* Reveal Content (Hover State) */}
+                    <div className="absolute inset-0 bg-white/95 dark:bg-gray-900/95 backdrop-blur-sm p-8 flex flex-col transition-all duration-500 transform translate-y-full group-hover:translate-y-0">
+                        <div className="flex items-center gap-4 mb-6 pb-4 border-b border-gray-100 dark:border-gray-700">
+                        <div className={`p-3 rounded-xl bg-gradient-to-br ${service.color} shadow-md`}>
+                            {React.cloneElement(service.icon, { className: "w-6 h-6 text-white" })}
+                        </div>
+                        <div>
+                            <h3 className="text-xl font-bold text-gray-900 dark:text-white">{service.title}</h3>
+                            <p className="text-xs text-gray-500 dark:text-gray-400 uppercase tracking-wide">Select a Plan</p>
+                        </div>
+                        </div>
+                        
+                        <div className="overflow-y-auto pr-2 custom-scrollbar flex-grow">
+                        <ul className="space-y-4">
+                            {service.items.map((item, idx) => (
+                            <li 
+                                key={idx} 
+                                onClick={(e) => {
+                                e.stopPropagation();
+                                onPlanSelect(item);
+                                }}
+                                className="flex items-start group/item cursor-pointer p-2 rounded-lg hover:bg-green-50 dark:hover:bg-gray-800 transition-colors"
+                            >
+                                <ChevronRight className="w-5 h-5 text-green-500 mt-0.5 mr-3 flex-shrink-0 transition-transform group-hover/item:translate-x-1" />
+                                <span className="text-gray-700 dark:text-gray-300 font-medium text-sm leading-relaxed">{item}</span>
+                            </li>
+                            ))}
+                        </ul>
+                        </div>
+                        
+                        <div className="mt-6 pt-4 border-t border-gray-100 dark:border-gray-700 text-center">
+                        <span className="text-green-600 dark:text-green-400 text-sm font-bold flex items-center justify-center gap-2">
+                            Click plan to enroll <ArrowRight size={16} />
+                        </span>
+                        </div>
+                    </div>
+                    </div>
+                ))}
+                </div>
+            </div>
+            </div>
+        );
+        };
+
+        // 4. Enroll Page
+        const Enroll = ({ user, selectedPlan }) => {
+        const [formData, setFormData] = useState({ 
+            name: '', 
+            phone: '', 
+            referral: '',
+            plan: '' 
+        });
+        const [status, setStatus] = useState('idle');
+
+        useEffect(() => {
+            if (selectedPlan) {
+            setFormData(prev => ({ ...prev, plan: selectedPlan }));
+            }
+        }, [selectedPlan]);
+
+        const handleChange = (e) => setFormData({ ...formData, [e.target.name]: e.target.value });
+
+        const handleSubmit = async (e) => {
+            e.preventDefault();
+            if (!user) { alert("Please wait for connection to Firebase (check your config)..."); return; }
+            setStatus('submitting');
+            try {
+            await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'enrollments'), {
+                ...formData,
+                userId: user.uid,
+                submittedAt: serverTimestamp()
+            });
+            setStatus('success');
+            setFormData({ name: '', phone: '', referral: '', plan: '' });
+            } catch (error) {
+            console.error(error);
+            setStatus('error');
+            }
+        };
+
+        return (
+            <div className="min-h-screen bg-gradient-to-br from-green-50 to-emerald-100 dark:from-gray-900 dark:to-gray-800 py-20 px-4 flex flex-col items-center justify-center transition-colors duration-500">
+            <div className="max-w-xl w-full bg-white dark:bg-gray-800 p-10 rounded-3xl shadow-2xl transform transition-all hover:scale-[1.01]">
+                <div className="text-center mb-10">
+                <div className="mx-auto h-16 w-16 bg-green-100 dark:bg-green-900/50 rounded-full flex items-center justify-center mb-6 shadow-inner">
+                    <User className="h-8 w-8 text-green-600 dark:text-green-400" />
+                </div>
+                <h2 className="text-3xl font-black text-gray-900 dark:text-white">Begin Your Journey</h2>
+                <p className="mt-3 text-gray-500 dark:text-gray-400">Fill in your details to get started with a premium plan.</p>
+                </div>
+
+                {status === 'success' ? (
+                <div className="text-center py-10 animate-fade-in-up">
+                    <div className="mx-auto w-20 h-20 bg-green-100 dark:bg-green-900/50 rounded-full flex items-center justify-center mb-6">
+                    <CheckCircle className="h-10 w-10 text-green-600 dark:text-green-400" />
+                    </div>
+                    <h3 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">Registration Complete!</h3>
+                    <p className="text-gray-600 dark:text-gray-300 mb-8">Thank you for choosing Fuelify. Our nutrition experts will contact you shortly.</p>
+                    <button onClick={() => setStatus('idle')} className="text-green-600 dark:text-green-400 font-bold hover:text-green-700 dark:hover:text-green-300 underline">
+                    Register another person
+                    </button>
+                </div>
+                ) : (
+                <form className="space-y-6" onSubmit={handleSubmit}>
+                    <div className="space-y-2">
+                    <label className="text-sm font-bold text-gray-700 dark:text-gray-300 ml-1">Interested Plan</label>
+                    <input
+                        name="plan"
+                        type="text"
+                        className="w-full px-5 py-4 bg-gray-50 dark:bg-gray-700 dark:text-white border border-gray-200 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-green-500 focus:border-transparent outline-none transition-all"
+                        placeholder="Select a plan from Services or type here"
+                        value={formData.plan}
+                        onChange={handleChange}
+                    />
+                    </div>
+
+                    <div className="space-y-2">
+                    <label className="text-sm font-bold text-gray-700 dark:text-gray-300 ml-1">Full Name</label>
+                    <input
+                        name="name"
+                        type="text"
+                        required
+                        className="w-full px-5 py-4 bg-gray-50 dark:bg-gray-700 dark:text-white border border-gray-200 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-green-500 focus:border-transparent outline-none transition-all"
+                        placeholder="Ex. Sarah Jenkins"
+                        value={formData.name}
+                        onChange={handleChange}
+                    />
+                    </div>
+                    <div className="space-y-2">
+                    <label className="text-sm font-bold text-gray-700 dark:text-gray-300 ml-1">Phone Number</label>
+                    <input
+                        name="phone"
+                        type="tel"
+                        required
+                        className="w-full px-5 py-4 bg-gray-50 dark:bg-gray-700 dark:text-white border border-gray-200 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-green-500 focus:border-transparent outline-none transition-all"
+                        placeholder="+91 98765 43210"
+                        value={formData.phone}
+                        onChange={handleChange}
+                    />
+                    </div>
+                    <div className="space-y-2">
+                    <label className="text-sm font-bold text-gray-700 dark:text-gray-300 ml-1">Referral Code <span className="text-gray-400 dark:text-gray-500 font-normal">(Optional)</span></label>
+                    <input
+                        name="referral"
+                        type="text"
+                        className="w-full px-5 py-4 bg-gray-50 dark:bg-gray-700 dark:text-white border border-gray-200 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-green-500 focus:border-transparent outline-none transition-all"
+                        placeholder="PROMO2024"
+                        value={formData.referral}
+                        onChange={handleChange}
+                    />
+                    </div>
+
+                    <button
+                    type="submit"
+                    disabled={status === 'submitting'}
+                    className="w-full py-4 bg-gradient-to-r from-green-600 to-emerald-600 text-white font-bold rounded-xl shadow-lg shadow-green-200 dark:shadow-none hover:shadow-xl hover:from-green-700 hover:to-emerald-700 transform hover:-translate-y-1 transition-all disabled:opacity-70 disabled:cursor-not-allowed mt-4"
+                    >
+                    {status === 'submitting' ? 'Processing...' : 'Secure My Spot'}
+                    </button>
+                </form>
+                )}
+            </div>
+            </div>
+        );
+        };
+
+        // 5. Contact Page
+        const Contact = () => (
+        <div className="min-h-screen bg-white dark:bg-gray-900 py-24 px-4 sm:px-6 lg:px-8 transition-colors duration-500">
+            <div className="max-w-5xl mx-auto">
+            <div className="text-center mb-16">
+                <h2 className="text-4xl font-black text-gray-900 dark:text-white mb-6">Let's Connect</h2>
+                <p className="text-xl text-gray-500 dark:text-gray-400 max-w-2xl mx-auto">
+                Ready to start? Have a question about a medical condition? We are here to help.
+                </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-8 lg:gap-12">
+                <div className="group bg-gradient-to-br from-green-50 to-white dark:from-gray-800 dark:to-gray-800 p-10 rounded-3xl border border-green-100 dark:border-gray-700 shadow-xl hover:shadow-2xl transition-all duration-300">
+                <div className="w-16 h-16 bg-white dark:bg-gray-700 rounded-2xl flex items-center justify-center mb-6 shadow-md group-hover:scale-110 transition-transform text-green-600 dark:text-green-400">
+                    <Phone size={32} />
+                </div>
+                <h3 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">Call Us</h3>
+                <p className="text-gray-500 dark:text-gray-400 mb-6">Available Mon-Sat, 9am - 7pm</p>
+                <p className="text-3xl font-black text-green-700 dark:text-green-400">+91 741130196</p>
+                </div>
+
+                <div className="group bg-gradient-to-br from-blue-50 to-white dark:from-gray-800 dark:to-gray-800 p-10 rounded-3xl border border-blue-100 dark:border-gray-700 shadow-xl hover:shadow-2xl transition-all duration-300">
+                <div className="w-16 h-16 bg-white dark:bg-gray-700 rounded-2xl flex items-center justify-center mb-6 shadow-md group-hover:scale-110 transition-transform text-blue-600 dark:text-blue-400">
+                    <Mail size={32} />
+                </div>
+                <h3 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">Email Us</h3>
+                <p className="text-gray-500 dark:text-gray-400 mb-6">Drop us a line anytime</p>
+                <a href="mailto:fuelifynutrition@gmail.com" className="text-2xl md:text-3xl font-black text-blue-700 dark:text-blue-400 break-all hover:underline decoration-blue-300 underline-offset-4">
+                    fuelifynutrition@gmail.com
+                </a>
+                </div>
+            </div>
+            </div>
+        </div>
+        );
+
+        // 6. QnA & Feedback
+        const QnA = ({ user }) => {
+        const [feedback, setFeedback] = useState('');
+        const [type, setType] = useState('question');
+        const [messages, setMessages] = useState([]);
+        const [status, setStatus] = useState('idle');
+
+        useEffect(() => {
+            if (!user) return;
+            const q = query(collection(db, 'artifacts', appId, 'public', 'data', 'feedback'), orderBy('createdAt', 'desc'));
+            const unsubscribe = onSnapshot(q, (snap) => setMessages(snap.docs.map(d => ({ id: d.id, ...d.data() }))));
+            return () => unsubscribe();
+        }, [user]);
+
+        const handleSubmit = async (e) => {
+            e.preventDefault();
+            if (!user || !feedback.trim()) return;
+            setStatus('submitting');
+            try {
+            await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'feedback'), {
+                text: feedback, type, userId: user.uid, createdAt: serverTimestamp()
+            });
+            setFeedback(''); setStatus('success'); setTimeout(() => setStatus('idle'), 2000);
+            } catch (err) { setStatus('error'); }
+        };
+
+        return (
+            <div className="min-h-screen bg-gray-50 dark:bg-gray-950 py-24 px-4 sm:px-6 lg:px-8 transition-colors duration-500">
+            <div className="max-w-6xl mx-auto">
+                <div className="text-center mb-12">
+                <h2 className="text-4xl font-black text-gray-900 dark:text-white mb-4">Community Hub</h2>
+                <p className="text-gray-600 dark:text-gray-400 text-lg">Join the conversation. Share your progress or ask our experts.</p>
+                </div>
+
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+                {/* Form */}
+                <div className="lg:col-span-5">
+                    <div className="bg-white dark:bg-gray-800 p-8 rounded-3xl shadow-xl sticky top-24 transition-colors duration-300">
+                    <h3 className="text-xl font-bold mb-6 flex items-center gap-2 dark:text-white">
+                        <MessageCircle className="text-green-600 fill-current" /> 
+                        Start a Discussion
+                    </h3>
+                    <form onSubmit={handleSubmit}>
+                        <div className="flex bg-gray-100 dark:bg-gray-700 p-1 rounded-xl mb-6">
+                        {['question', 'feedback'].map(t => (
+                            <button
+                            key={t}
+                            type="button"
+                            onClick={() => setType(t)}
+                            className={`flex-1 py-3 rounded-lg text-sm font-bold capitalize transition-all ${
+                                type === t 
+                                ? 'bg-white dark:bg-gray-600 text-green-700 dark:text-green-400 shadow-sm' 
+                                : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200'
+                            }`}
+                            >
+                            {t}
+                            </button>
+                        ))}
+                        </div>
+                        <textarea
+                        rows={5}
+                        className="w-full bg-gray-50 dark:bg-gray-700 dark:text-white border-gray-200 dark:border-gray-600 rounded-xl p-4 mb-4 focus:ring-2 focus:ring-green-500 focus:bg-white dark:focus:bg-gray-600 transition-all outline-none resize-none"
+                        placeholder={type === 'question' ? "Ex: Is the keto diet safe for..." : "I loved the detox plan because..."}
+                        value={feedback}
+                        onChange={(e) => setFeedback(e.target.value)}
+                        />
+                        <button
+                        type="submit"
+                        disabled={status === 'submitting' || !feedback.trim()}
+                        className="w-full bg-green-600 text-white py-4 rounded-xl font-bold hover:bg-green-700 transition flex items-center justify-center gap-2 disabled:opacity-50 shadow-lg shadow-green-200 dark:shadow-none"
+                        >
+                        <Send size={18} />
+                        {status === 'submitting' ? 'Posting...' : 'Post Message'}
+                        </button>
+                    </form>
+                    </div>
+                </div>
+
+                {/* Feed */}
+                <div className="lg:col-span-7">
+                    <h3 className="text-xl font-bold text-gray-900 dark:text-white mb-6">Recent Discussions</h3>
+                    <div className="space-y-4">
+                        {messages.length === 0 ? (
+                        <div className="text-center py-12 bg-white dark:bg-gray-800 rounded-3xl border border-dashed border-gray-300 dark:border-gray-700">
+                            <p className="text-gray-400 font-medium">No messages yet. Be the first to post!</p>
+                        </div>
+                        ) : (
+                        messages.map((msg) => (
+                            <div key={msg.id} className="bg-white dark:bg-gray-800 p-6 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700 hover:shadow-md transition-shadow">
+                            <div className="flex items-center justify-between mb-3">
+                                <span className={`px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider ${msg.type === 'question' ? 'bg-blue-100 text-blue-700 dark:bg-blue-900/50 dark:text-blue-300' : 'bg-orange-100 text-orange-700 dark:bg-orange-900/50 dark:text-orange-300'}`}>
+                                {msg.type}
+                                </span>
+                                <span className="text-xs text-gray-400 font-medium">
+                                {msg.createdAt?.seconds ? new Date(msg.createdAt.seconds * 1000).toLocaleDateString() : 'Just now'}
+                                </span>
+                            </div>
+                            <p className="text-gray-800 dark:text-gray-200 leading-relaxed">{msg.text}</p>
+                            </div>
+                        ))
+                        )}
+                    </div>
+                </div>
+                </div>
+            </div>
+            </div>
+        );
+        };
+
+        // 7. Footer
+        const Footer = ({ setCurrentPage }) => (
+        <footer className="bg-gray-900 dark:bg-black text-white pt-16 pb-8 transition-colors duration-500">
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-12 mb-12">
+                <div className="col-span-1 md:col-span-2">
+                <div className="flex items-center gap-2 mb-6">
+                    <Leaf className="text-green-500" size={32} />
+                    <span className="text-2xl font-bold">Fuelify<span className="text-green-500">Nutrition</span></span>
+                </div>
+                <p className="text-gray-400 text-sm leading-relaxed max-w-sm">
+                    We bridge the gap between medical science and lifestyle nutrition. Our mission is to make healthy living accessible, sustainable, and enjoyable for everyone.
+                </p>
+                </div>
+                <div>
+                <h4 className="text-lg font-bold mb-6 text-white">Explore</h4>
+                <ul className="space-y-4 text-gray-400 text-sm">
+                    {['Home', 'Services', 'Enroll', 'Contact'].map((item) => (
+                    <li key={item}>
+                        <button onClick={() => setCurrentPage(item.toLowerCase())} className="hover:text-green-400 transition-colors">
+                        {item}
+                        </button>
+                    </li>
+                    ))}
+                </ul>
+                </div>
+                <div>
+                <h4 className="text-lg font-bold mb-6 text-white">Contact</h4>
+                <ul className="space-y-4 text-gray-400 text-sm">
+                    <li className="flex items-start gap-3">
+                    <Phone className="mt-1 flex-shrink-0 text-green-500" size={16} /> 
+                    <span>+91 741130196</span>
+                    </li>
+                    <li className="flex items-start gap-3">
+                    <Mail className="mt-1 flex-shrink-0 text-green-500" size={16} /> 
+                    <span className="break-all">fuelifynutrition@gmail.com</span>
+                    </li>
+                </ul>
+                </div>
+            </div>
+            <div className="border-t border-gray-800 pt-8 text-center text-xs text-gray-600">
+                &copy; {new Date().getFullYear()} Fuelify Nutrition. Premium Wellness Solutions. All rights reserved.
+            </div>
+            </div>
+        </footer>
+        );
+
+        function App() {
+            const [currentPage, setCurrentPage] = useState('home');
+            const [user, setUser] = useState(null);
+            const [isDarkMode, setIsDarkMode] = useState(false);
+            const [selectedPlan, setSelectedPlan] = useState('');
+
+            // Handle plan selection from Services page
+            const handlePlanSelect = (planName) => {
+                setSelectedPlan(planName);
+                setCurrentPage('enroll');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            };
+
+            useEffect(() => {
+                const initAuth = async () => {
+                    try {
+                        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                            await signInWithCustomToken(auth, __initial_auth_token);
+                        } else {
+                            await signInAnonymously(auth);
+                        }
+                    } catch (err) {
+                        console.error("Auth Error:", err);
+                    }
+                };
+                if (auth) initAuth();
+                if (auth) return onAuthStateChanged(auth, setUser);
+            }, []);
+
+            const toggleTheme = () => {
+                setIsDarkMode(!isDarkMode);
+            };
+
+            return (
+                <div className={`${isDarkMode ? 'dark' : ''} h-full`}>
+                <div className="font-sans antialiased text-gray-900 dark:text-white bg-white dark:bg-gray-900 min-h-screen flex flex-col selection:bg-green-100 dark:selection:bg-green-900 selection:text-green-900 dark:selection:text-white transition-colors duration-500">
+                    <Navbar 
+                    setCurrentPage={setCurrentPage} 
+                    currentPage={currentPage} 
+                    isDarkMode={isDarkMode}
+                    toggleTheme={toggleTheme}
+                    />
+                    <main className="flex-grow">
+                    {currentPage === 'home' && <Home setCurrentPage={setCurrentPage} />}
+                    {currentPage === 'services' && <Services onPlanSelect={handlePlanSelect} />}
+                    {currentPage === 'enroll' && <Enroll user={user} selectedPlan={selectedPlan} />}
+                    {currentPage === 'contact' && <Contact />}
+                    {currentPage === 'qna' && <QnA user={user} />}
+                    </main>
+                    <Footer setCurrentPage={setCurrentPage} />
+                </div>
+                </div>
+            );
+        }
+
+        const root = createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
